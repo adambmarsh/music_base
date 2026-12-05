@@ -42,7 +42,8 @@ class MetaGetter(MusicTextGetter):
         self.query = query if query else ""
         script_dir = os.path.dirname(os.path.realpath(__file__))
         self.cfg = read_yaml(os.path.join(script_dir, "discogs.yml"))
-        self.dclient = DV("/".join([self.cfg.get("app", 'my_app')]))
+        self.dclient = DV("/".join([self.cfg.get("app", 'my_app'),
+            self.cfg.get("app_version", '1.0')]))
 
         self.org_data_url = self.parse_url(url)
         super().__init__(query_str=self.query, album_title=self.title, album_artist=self.artist)
@@ -531,7 +532,8 @@ class MetaGetter(MusicTextGetter):
         """
         if self.release:
             response = self.dclient.get_release(id=self.release)
-        else:
+
+        if not response or response.get('message').startswith('You must authenticate'):
             response = self.dclient.get_search(genre=self.genre,
                                                artist=self.artist,
                                                title=self.title,
@@ -539,7 +541,7 @@ class MetaGetter(MusicTextGetter):
                                                country=self.country,
                                                q=self.query,
                                                token=self.cfg.get("access_token", "")
-                                               )
+                                              )
 
         if response and isinstance(response, dict) and 'results' not in response.keys():
             response['type'] = 'release'
