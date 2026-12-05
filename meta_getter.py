@@ -283,6 +283,10 @@ class MetaGetter(MusicTextGetter):
         :param in_album: A dictionary containing album/CD info
         :return: True if the album/CD is the correct one, otherwise False
         """
+        album_id = int(in_album.get('id', 0))
+        if self.release and album_id:
+            return album_id == int(self.release)
+
         # Check if album artist and title actually match what we want ...
         album_artist = self.get_artist(in_album.get('artists', {}))
         album_title = in_album.get('title', '')
@@ -530,24 +534,23 @@ class MetaGetter(MusicTextGetter):
         This method retrieves music metadata from discogs.com that can be saved to a YAML file.
         :return: A dictionary that contains retrieved info on  an album/CD/record
         """
-        if self.release:
-            response = self.dclient.get_release(id=self.release)
+        a_token = self.cfg.get("access_token", "")
 
-        if not response or response.get('message').startswith('You must authenticate'):
-            response = self.dclient.get_search(genre=self.genre,
-                                               artist=self.artist,
-                                               title=self.title,
-                                               year=self.year,
-                                               country=self.country,
-                                               q=self.query,
-                                               token=self.cfg.get("access_token", "")
-                                              )
+        response = self.dclient.get_search(genre=self.genre,
+                                           artist=self.artist,
+                                           title=self.title,
+                                           year=self.year,
+                                           country=self.country,
+                                           q=self.query,
+                                           token=a_token
+                                          )
 
-        if response and isinstance(response, dict) and 'results' not in response.keys():
+        if not response:
+            response = self.dclient.get_search(q=self.query, token=a_token)
+
+        if isinstance(response, dict) and 'results' not in response:
             response['type'] = 'release'
             response = {'results': [response]}
-        elif not response.get('results', []):
-            response = self.dclient.get_search(q=self.query, token=self.cfg.get("access_token", ""))
 
         results = response.get('results', [])
         found_releases = []
@@ -568,14 +571,13 @@ class MetaGetter(MusicTextGetter):
 
             found_releases.append(album)
 
-        extracted_data = self.record_with_credits(in_records=found_releases, analogue=False)
+            if self.release and len(found_releases) > 0:
+                break
 
-        if not extracted_data:
-            extracted_data = self.record_with_credits(in_records=found_releases)
+        extracted_data = self.record_with_credits(in_records=found_releases, analogue=False) or \
+            self.record_with_credits(in_records=found_releases)
 
-        content_obj = self.build_yaml_dict(extracted_data)
-
-        return content_obj
+        return self.build_yaml_dict(extracted_data)
 
 
 if __name__ == '__main__':
